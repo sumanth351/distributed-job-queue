@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Distributed Job Queue — Live Dashboard</title>
   <style>
     :root {
@@ -267,10 +267,145 @@
       .kpi-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
       .main-grid { grid-template-columns: minmax(0, 1fr); }
     }
+
+    @media (max-width: 860px) {
+      .table-wrap { overflow-x: visible; padding: 10px 12px; }
+      table, tbody { display: block; width: 100%; }
+      thead { display: none; }
+      tbody { display: flex; flex-direction: column; gap: 10px; }
+      tbody tr {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        grid-template-areas:
+          "id status"
+          "type attempts"
+          "worker updated"
+          "actions actions";
+        gap: 8px 12px;
+        padding: 12px;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-sm);
+        background: var(--bg-elevated);
+      }
+      tbody tr:hover { background: var(--bg-hover); }
+      tbody tr:has(.empty-cell) {
+        display: block; padding: 0; border: none; background: transparent;
+      }
+      tbody tr:has(.empty-cell):hover { background: transparent; }
+      tbody td {
+        display: flex; flex-direction: column; gap: 2px;
+        padding: 0; border: none; min-width: 0;
+      }
+      tbody td[data-label]::before {
+        content: attr(data-label);
+        font-size: 10px; text-transform: uppercase; letter-spacing: 0.04em;
+        color: var(--text-dim); font-family: var(--sans); font-weight: 600;
+      }
+      td.cell-id { grid-area: id; justify-content: center; font-weight: 600; overflow-wrap: anywhere; }
+      td.cell-id::before { display: none; }
+      td.cell-status { grid-area: status; align-items: flex-end; justify-content: center; }
+      td.cell-status::before { display: none; }
+      td.cell-type { grid-area: type; overflow-wrap: anywhere; }
+      td.cell-attempts { grid-area: attempts; align-items: flex-end; text-align: right; }
+      td.cell-worker { grid-area: worker; overflow-wrap: anywhere; }
+      td.cell-updated { grid-area: updated; align-items: flex-end; text-align: right; }
+      td.cell-actions {
+        grid-area: actions; flex-direction: row; padding-top: 8px;
+        border-top: 1px solid rgba(34, 48, 74, 0.7);
+      }
+      td.cell-actions::before { display: none; }
+      .actions-cell { width: 100%; justify-content: stretch; gap: 8px; }
+      .actions-cell button { flex: 1; justify-content: center; min-height: 38px; }
+    }
+
     @media (max-width: 680px) {
-      .container { padding: 14px 12px 36px; }
-      .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-      .form-grid, .form-row-3, .meta-grid { grid-template-columns: 1fr; }
+      html, body { overflow-x: hidden; -webkit-tap-highlight-color: transparent; }
+      .container {
+        padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right))
+          max(32px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+      }
+      .header { gap: 12px; padding-bottom: 14px; margin-bottom: 14px; }
+      .brand { width: 100%; }
+      .brand h1 { font-size: 16px; }
+      .brand-sub { flex-wrap: wrap; gap: 6px; }
+      .header-actions {
+        width: 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px;
+      }
+      .header-actions .pill,
+      .header-actions select,
+      .header-actions button {
+        width: 100%; justify-content: center; min-height: 38px;
+      }
+      #health-pill { grid-column: 1 / -1; }
+      #toggle-live-btn { grid-column: span 1; }
+      #refresh-btn { grid-column: span 1; }
+      #window-select { grid-column: 1 / -1; }
+
+      .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-bottom: 10px; }
+      .kpi { padding: 11px 12px; }
+      .kpi-value { font-size: 22px; }
+      .kpi-sub { font-size: 11px; }
+      .kpi:last-child {
+        grid-column: 1 / -1; flex-direction: row; align-items: center;
+        justify-content: space-between; flex-wrap: wrap; gap: 4px 12px;
+      }
+      .kpi:last-child .kpi-label { width: 100%; }
+
+      .dist-card { padding: 11px 12px; margin-bottom: 14px; }
+      .dist-legend { gap: 8px 14px; font-size: 11.5px; }
+
+      .card-header { padding: 12px; }
+      .card-body { padding: 12px; }
+
+      .presets {
+        width: 100%; flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch;
+        padding-bottom: 4px; margin-bottom: 10px; scrollbar-width: none;
+      }
+      .presets::-webkit-scrollbar { display: none; }
+      .presets button { flex: 0 0 auto; min-height: 34px; }
+
+      .tabs {
+        width: 100%; display: flex; flex-wrap: wrap; gap: 6px;
+      }
+      .tab { flex: 1 1 auto; justify-content: center; min-height: 36px; display: inline-flex; align-items: center; gap: 6px; }
+
+      .filters {
+        padding: 10px 12px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px;
+      }
+      .filters #filter-type,
+      .filters input { grid-column: 1 / -1; min-width: 0; width: 100%; }
+
+      /* Prevent iOS Safari zoom on focused form controls */
+      select, input, textarea { font-size: 16px; min-height: 40px; }
+      .input-group button { min-height: 40px; padding: 0 14px; }
+
+      .form-grid, .meta-grid { grid-template-columns: 1fr; }
+      .form-row-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+      .form-row-3 .field:last-child { grid-column: 1 / -1; }
+      .submit-footer { flex-direction: column; align-items: stretch; gap: 8px; }
+      .submit-footer button { width: 100%; justify-content: center; min-height: 42px; }
+      .submit-result { flex-direction: column; align-items: stretch; }
+      .submit-result button { width: 100%; justify-content: center; min-height: 38px; }
+
+      .pagination { padding: 10px 12px; flex-direction: column; align-items: stretch; text-align: center; }
+      .pagination > div { display: grid !important; grid-template-columns: 1fr 1fr; gap: 8px; }
+      .pagination button { width: 100%; justify-content: center; min-height: 38px; }
+
+      .drawer {
+        width: 100vw; height: 100dvh; border-left: none;
+      }
+      .drawer-header {
+        padding: max(14px, env(safe-area-inset-top)) 14px 12px;
+        position: sticky; top: 0; background: var(--bg-elevated); z-index: 2;
+      }
+      #drawer-close-btn { min-height: 38px; padding: 0 14px; flex-shrink: 0; }
+      .drawer-body { padding: 14px 14px max(28px, env(safe-area-inset-bottom)); }
+      .dlq-controls { flex-direction: column; align-items: stretch; }
+      .dlq-controls button { width: 100%; justify-content: center; min-height: 40px; }
+
+      .toast {
+        left: 12px; right: 12px; bottom: max(14px, env(safe-area-inset-bottom)); text-align: center;
+      }
     }
   </style>
 </head>
@@ -792,13 +927,13 @@
             : '';
           return `
             <tr data-inspect="${escapeHtml(job.id)}">
-              <td class="mono" title="${escapeHtml(job.id)}">${escapeHtml(shortId(job.id))}</td>
-              <td class="mono muted">${escapeHtml(job.type)}</td>
-              <td>${statusPill(job.status)}</td>
-              <td class="mono">${escapeHtml(job.attempts)} / ${escapeHtml(job.maxAttempts)}${job.recoveryCount > 0 ? ` <span class="pill pill-warn" style="padding:1px 5px;font-size:10px;">+${escapeHtml(job.recoveryCount)} rec</span>` : ''}</td>
-              <td class="mono muted" title="${escapeHtml(job.workerId || '')}">${escapeHtml(job.workerId ? shortId(job.workerId) : '—')}</td>
-              <td class="mono dim">${escapeHtml(nextOrUpdated)}</td>
-              <td>
+              <td class="mono cell-id" data-label="Job ID" title="${escapeHtml(job.id)}">${escapeHtml(shortId(job.id))}</td>
+              <td class="mono muted cell-type" data-label="Type">${escapeHtml(job.type)}</td>
+              <td class="cell-status" data-label="Status">${statusPill(job.status)}</td>
+              <td class="mono cell-attempts" data-label="Attempts"><span>${escapeHtml(job.attempts)} / ${escapeHtml(job.maxAttempts)}${job.recoveryCount > 0 ? ` <span class="pill pill-warn" style="padding:1px 5px;font-size:10px;">+${escapeHtml(job.recoveryCount)} rec</span>` : ''}</span></td>
+              <td class="mono muted cell-worker" data-label="Worker" title="${escapeHtml(job.workerId || '')}">${escapeHtml(job.workerId ? shortId(job.workerId) : '—')}</td>
+              <td class="mono dim cell-updated" data-label="Updated / Retry">${escapeHtml(nextOrUpdated)}</td>
+              <td class="cell-actions">
                 <div class="actions-cell">
                   ${retryBtn}
                   <button class="btn-sm btn-ghost" data-inspect="${escapeHtml(job.id)}">Inspect</button>
