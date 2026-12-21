@@ -1,0 +1,1136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Distributed Job Queue — Live Dashboard</title>
+  <style>
+    :root {
+      --bg: #0a0e17;
+      --bg-elevated: #111827;
+      --bg-card: #131c2e;
+      --bg-hover: #1a253c;
+      --border: #22304a;
+      --border-strong: #32476b;
+      --text: #e6edf7;
+      --text-muted: #93a4bd;
+      --text-dim: #667996;
+      --accent: #3b82f6;
+      --accent-soft: rgba(59, 130, 246, 0.14);
+      --ok: #10b981;
+      --ok-soft: rgba(16, 185, 129, 0.14);
+      --warn: #f59e0b;
+      --warn-soft: rgba(245, 158, 11, 0.14);
+      --err: #ef4444;
+      --err-soft: rgba(239, 68, 68, 0.14);
+      --info: #38bdf8;
+      --info-soft: rgba(56, 189, 248, 0.14);
+      --radius: 12px;
+      --radius-sm: 8px;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+    html, body { margin: 0; padding: 0; background: var(--bg); color: var(--text); font-family: var(--sans); font-size: 14px; line-height: 1.45; }
+    body {
+      background-image: radial-gradient(ellipse 80% 45% at 50% -15%, rgba(59, 130, 246, 0.12), transparent);
+      min-height: 100vh;
+    }
+
+    .container { max-width: 1400px; margin: 0 auto; padding: 20px 24px 48px; }
+
+    /* Header */
+    .header {
+      display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap;
+      padding-bottom: 18px; border-bottom: 1px solid var(--border); margin-bottom: 20px;
+    }
+    .brand { display: flex; align-items: center; gap: 12px; }
+    .brand-icon {
+      width: 38px; height: 38px; border-radius: 10px;
+      background: linear-gradient(135deg, #2563eb, #0ea5e9);
+      display: grid; place-items: center; box-shadow: 0 6px 20px rgba(37, 99, 235, 0.28);
+    }
+    .brand h1 { margin: 0; font-size: 18px; font-weight: 650; letter-spacing: -0.015em; }
+    .brand-sub { display: flex; align-items: center; gap: 8px; margin-top: 2px; font-size: 12px; color: var(--text-muted); }
+
+    .header-actions { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .pill {
+      display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px;
+      border-radius: 999px; font-size: 12px; font-weight: 550; border: 1px solid var(--border);
+      background: var(--bg-card); color: var(--text-muted); white-space: nowrap;
+    }
+    .pill-ok { background: var(--ok-soft); color: #6ee7b7; border-color: rgba(16, 185, 129, 0.35); }
+    .pill-err { background: var(--err-soft); color: #fca5a5; border-color: rgba(239, 68, 68, 0.35); }
+    .pill-warn { background: var(--warn-soft); color: #fcd34d; border-color: rgba(245, 158, 11, 0.35); }
+    .pill-info { background: var(--info-soft); color: #7dd3fc; border-color: rgba(56, 189, 248, 0.35); }
+    .pill-accent { background: var(--accent-soft); color: #93c5fd; border-color: rgba(59, 130, 246, 0.35); }
+    .pill-mono { font-family: var(--mono); font-size: 11px; }
+
+    .dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+    .dot-pulse { animation: pulse 1.8s ease-in-out infinite; }
+    @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+
+    /* Controls */
+    button, select, input, textarea {
+      font-family: inherit; font-size: 13px; color: var(--text);
+      background: var(--bg-elevated); border: 1px solid var(--border); border-radius: var(--radius-sm);
+      outline: none; transition: border-color 0.15s, background 0.15s, opacity 0.15s;
+    }
+    select, input, textarea { padding: 7px 10px; }
+    select:focus, input:focus, textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.2); }
+    button {
+      padding: 7px 12px; cursor: pointer; font-weight: 550; display: inline-flex; align-items: center; gap: 6px;
+      background: var(--bg-card); border-color: var(--border-strong);
+    }
+    button:hover:not(:disabled) { background: var(--bg-hover); }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-primary { background: var(--accent); border-color: #2563eb; color: #fff; }
+    .btn-primary:hover:not(:disabled) { background: #2563eb; }
+    .btn-warn { background: var(--warn-soft); border-color: rgba(245, 158, 11, 0.4); color: #fcd34d; }
+    .btn-warn:hover:not(:disabled) { background: rgba(245, 158, 11, 0.24); }
+    .btn-ghost { background: transparent; border-color: var(--border); color: var(--text-muted); }
+    .btn-sm { padding: 4px 8px; font-size: 12px; border-radius: 6px; }
+
+    /* KPI Grid */
+    .kpi-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; margin-bottom: 14px; }
+    .kpi {
+      background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 14px 16px; display: flex; flex-direction: column; gap: 4px;
+    }
+    .kpi-label { font-size: 12px; color: var(--text-muted); font-weight: 500; display: flex; justify-content: space-between; align-items: center; }
+    .kpi-value { font-size: 26px; font-weight: 700; letter-spacing: -0.025em; font-variant-numeric: tabular-nums; }
+    .kpi-sub { font-size: 11.5px; color: var(--text-dim); font-family: var(--mono); }
+
+    /* Distribution Bar */
+    .dist-card {
+      background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius);
+      padding: 12px 16px; margin-bottom: 20px; display: flex; flex-direction: column; gap: 10px;
+    }
+    .dist-header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; font-size: 12px; color: var(--text-muted); }
+    .dist-bar { display: flex; height: 8px; border-radius: 999px; overflow: hidden; background: #1e293b; gap: 2px; }
+    .dist-seg { height: 100%; transition: width 0.3s ease; }
+    .seg-pending { background: var(--warn); }
+    .seg-running { background: var(--info); }
+    .seg-completed { background: var(--ok); }
+    .seg-dead { background: var(--err); }
+    .dist-legend { display: flex; gap: 16px; flex-wrap: wrap; font-size: 12px; color: var(--text-muted); }
+    .legend-item { display: inline-flex; align-items: center; gap: 6px; font-variant-numeric: tabular-nums; }
+    .swatch { width: 9px; height: 9px; border-radius: 3px; }
+
+    /* Main Grid */
+    .main-grid { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 18px; align-items: start; }
+    .stack { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
+
+    /* Card */
+    .card {
+      background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius);
+      overflow: hidden; min-width: 0;
+    }
+    .card-header {
+      padding: 13px 16px; border-bottom: 1px solid var(--border);
+      display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+    }
+    .card-title { margin: 0; font-size: 14px; font-weight: 650; }
+    .card-body { padding: 14px 16px; }
+
+    /* Submit Form */
+    .presets { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+    .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px; }
+    .form-row-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-bottom: 10px; }
+    .field { display: flex; flex-direction: column; gap: 4px; }
+    .field label { font-size: 11.5px; color: var(--text-muted); font-weight: 500; }
+    .input-group { display: flex; gap: 6px; }
+    .input-group input { flex: 1; min-width: 0; }
+    textarea.payload-input { width: 100%; min-height: 92px; font-family: var(--mono); font-size: 12px; resize: vertical; line-height: 1.45; }
+    .submit-footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 10px; flex-wrap: wrap; }
+    .submit-hint { font-size: 11.5px; color: var(--text-dim); }
+    .submit-result {
+      margin-top: 12px; padding: 10px 12px; border-radius: var(--radius-sm);
+      border: 1px solid var(--border); background: var(--bg-elevated); font-size: 12.5px;
+      display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+    }
+    .submit-result.ok { border-color: rgba(16, 185, 129, 0.4); background: rgba(16, 185, 129, 0.08); }
+    .submit-result.replay { border-color: rgba(56, 189, 248, 0.4); background: rgba(56, 189, 248, 0.08); }
+    .submit-result.err { border-color: rgba(239, 68, 68, 0.4); background: rgba(239, 68, 68, 0.08); }
+
+    /* Tabs */
+    .tabs { display: flex; gap: 4px; flex-wrap: wrap; }
+    .tab {
+      background: transparent; border: 1px solid transparent; color: var(--text-muted);
+      padding: 5px 10px; font-size: 12.5px; border-radius: 7px; font-weight: 550;
+    }
+    .tab:hover { background: var(--bg-hover); color: var(--text); }
+    .tab.active { background: var(--accent-soft); border-color: rgba(59, 130, 246, 0.35); color: #93c5fd; }
+    .tab-badge {
+      padding: 1px 6px; border-radius: 999px; font-size: 11px; font-family: var(--mono);
+      background: rgba(255, 255, 255, 0.07); color: var(--text);
+    }
+    .tab-badge.dead { background: var(--err-soft); color: #fca5a5; }
+
+    .filters { display: flex; gap: 8px; flex-wrap: wrap; padding: 10px 16px; border-bottom: 1px solid var(--border); background: rgba(10, 14, 23, 0.35); }
+    .filters input { flex: 1; min-width: 150px; }
+
+    /* Table */
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+    th {
+      text-align: left; padding: 9px 12px; font-size: 11px; font-weight: 600;
+      text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-dim);
+      border-bottom: 1px solid var(--border); background: rgba(10, 14, 23, 0.35); white-space: nowrap;
+    }
+    td { padding: 10px 12px; border-bottom: 1px solid rgba(34, 48, 74, 0.65); vertical-align: middle; }
+    tbody tr { cursor: pointer; transition: background 0.12s; }
+    tbody tr:hover { background: var(--bg-hover); }
+    tbody tr:last-child td { border-bottom: none; }
+    .mono { font-family: var(--mono); font-size: 12px; }
+    .muted { color: var(--text-muted); }
+    .dim { color: var(--text-dim); }
+    .empty-cell { text-align: center; padding: 28px 16px; color: var(--text-dim); cursor: default; }
+    .actions-cell { display: flex; gap: 6px; justify-content: flex-end; }
+
+    .pagination {
+      display: flex; align-items: center; justify-content: space-between; padding: 10px 16px;
+      border-top: 1px solid var(--border); font-size: 12px; color: var(--text-muted); gap: 8px; flex-wrap: wrap;
+    }
+
+    /* Workers & Sidebar */
+    .worker-list { display: flex; flex-direction: column; gap: 10px; }
+    .worker-item {
+      border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 10px 12px;
+      background: var(--bg-elevated); display: flex; flex-direction: column; gap: 7px;
+    }
+    .worker-item.stale { border-color: rgba(239, 68, 68, 0.45); background: rgba(239, 68, 68, 0.06); }
+    .worker-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .worker-id { font-family: var(--mono); font-size: 12px; font-weight: 600; word-break: break-all; }
+    .worker-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; font-size: 11.5px; color: var(--text-muted); }
+    .worker-stats div { background: rgba(255, 255, 255, 0.025); padding: 5px 7px; border-radius: 6px; font-variant-numeric: tabular-nums; }
+    .worker-stats strong { display: block; color: var(--text); font-size: 13px; font-family: var(--mono); }
+    .worker-meta { display: flex; justify-content: space-between; font-size: 11px; color: var(--text-dim); font-family: var(--mono); }
+
+    .kv-list { display: flex; flex-direction: column; gap: 7px; }
+    .kv-row { display: flex; justify-content: space-between; align-items: center; font-size: 12.5px; padding-bottom: 6px; border-bottom: 1px dashed rgba(34, 48, 74, 0.7); }
+    .kv-row:last-child { border-bottom: none; padding-bottom: 0; }
+    .kv-val { font-family: var(--mono); font-weight: 600; font-variant-numeric: tabular-nums; }
+
+    /* Modal / Drawer */
+    .overlay {
+      position: fixed; inset: 0; background: rgba(3, 7, 18, 0.72); backdrop-filter: blur(2px);
+      display: none; justify-content: flex-end; z-index: 50;
+    }
+    .overlay.open { display: flex; }
+    .drawer {
+      width: min(640px, 100vw); height: 100vh; background: var(--bg-elevated);
+      border-left: 1px solid var(--border-strong); display: flex; flex-direction: column;
+      box-shadow: -20px 0 60px rgba(0, 0, 0, 0.55);
+    }
+    .drawer-header {
+      padding: 16px 20px; border-bottom: 1px solid var(--border);
+      display: flex; align-items: flex-start; justify-content: space-between; gap: 12px;
+    }
+    .drawer-body { padding: 18px 20px; overflow-y: auto; display: flex; flex-direction: column; gap: 16px; flex: 1; }
+    .drawer-section h4 { margin: 0 0 8px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--text-muted); }
+    .meta-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+    .meta-box { background: var(--bg-card); border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; }
+    .meta-box span { display: block; font-size: 11px; color: var(--text-dim); margin-bottom: 2px; }
+    .meta-box strong { font-family: var(--mono); font-size: 12px; word-break: break-all; }
+    pre.json-box {
+      margin: 0; padding: 12px; border-radius: 8px; background: #070b12;
+      border: 1px solid var(--border); font-family: var(--mono); font-size: 12px;
+      overflow-x: auto; max-height: 220px; white-space: pre-wrap; word-break: break-word;
+    }
+    .attempt-list { display: flex; flex-direction: column; gap: 8px; }
+    .attempt-card {
+      background: var(--bg-card); border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px;
+      display: flex; flex-direction: column; gap: 5px; font-size: 12px;
+    }
+    .attempt-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+    .dlq-retry-box {
+      border: 1px solid rgba(245, 158, 11, 0.4); background: rgba(245, 158, 11, 0.06);
+      border-radius: 10px; padding: 12px 14px; display: flex; flex-direction: column; gap: 10px;
+    }
+    .dlq-controls { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; font-size: 12.5px; }
+    .dlq-controls input[type="number"] { width: 88px; }
+
+    /* Toast */
+    .toast {
+      position: fixed; bottom: 20px; right: 20px; z-index: 60;
+      padding: 10px 14px; border-radius: 9px; border: 1px solid var(--border-strong);
+      background: var(--bg-card); color: var(--text); font-size: 13px;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.45); display: none;
+    }
+    .toast.show { display: block; }
+    .toast.ok { border-color: rgba(16, 185, 129, 0.5); }
+    .toast.err { border-color: rgba(239, 68, 68, 0.5); }
+
+    @media (max-width: 1120px) {
+      .kpi-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+      .main-grid { grid-template-columns: minmax(0, 1fr); }
+    }
+    @media (max-width: 680px) {
+      .container { padding: 14px 12px 36px; }
+      .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .form-grid, .form-row-3, .meta-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header class="header">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="4" width="18" height="4" rx="1"></rect>
+            <rect x="3" y="10" width="13" height="4" rx="1"></rect>
+            <rect x="3" y="16" width="16" height="4" rx="1"></rect>
+            <circle cx="19" cy="12" r="2"></circle>
+          </svg>
+        </div>
+        <div>
+          <h1>Distributed Job Queue</h1>
+          <div class="brand-sub">
+            <span class="pill pill-mono" id="driver-pill">driver: —</span>
+            <span id="last-updated">Connecting...</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="header-actions">
+        <span class="pill" id="health-pill"><span class="dot"></span><span>Checking health...</span></span>
+        <select id="window-select" aria-label="Metrics window">
+          <option value="60" selected>Window: 60s</option>
+          <option value="300">Window: 5m</option>
+          <option value="900">Window: 15m</option>
+          <option value="3600">Window: 1h</option>
+        </select>
+        <button id="toggle-live-btn" class="btn-ghost" title="Toggle auto-refresh">
+          <span class="dot dot-pulse" id="live-dot" style="color: var(--ok);"></span>
+          <span id="live-label">Live: 2s</span>
+        </button>
+        <button id="refresh-btn">Refresh</button>
+      </div>
+    </header>
+
+    <section class="kpi-grid" aria-label="Queue metrics">
+      <div class="kpi">
+        <div class="kpi-label"><span>Queue Depth</span><span class="pill-mono dim">pending+run</span></div>
+        <div class="kpi-value" id="kpi-depth">—</div>
+        <div class="kpi-sub" id="kpi-depth-sub">— ready • — delayed</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label"><span>Completed / min</span><span class="pill-mono dim" id="kpi-window-tag">60s</span></div>
+        <div class="kpi-value" id="kpi-throughput">—</div>
+        <div class="kpi-sub" id="kpi-throughput-sub">— in window</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label"><span>Failure Rate</span><span class="pill-mono dim">dead/term</span></div>
+        <div class="kpi-value" id="kpi-failure-rate">—</div>
+        <div class="kpi-sub" id="kpi-failure-sub">0 / 0 jobs</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label"><span>Retry Rate</span><span class="pill-mono dim">retried/run</span></div>
+        <div class="kpi-value" id="kpi-retry-rate">—</div>
+        <div class="kpi-sub" id="kpi-retry-sub">0 / 0 started</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-label"><span>Healthy Workers</span><span class="pill-mono dim">active</span></div>
+        <div class="kpi-value" id="kpi-workers">—</div>
+        <div class="kpi-sub" id="kpi-workers-sub">0 stale • 0 dedups</div>
+      </div>
+    </section>
+
+    <section class="dist-card" aria-label="Status distribution">
+      <div class="dist-header">
+        <span><strong id="dist-total">0</strong> total jobs tracked</span>
+        <span id="dist-attempt-rate" class="mono">Attempt failure rate: —</span>
+      </div>
+      <div class="dist-bar">
+        <div class="dist-seg seg-pending" id="seg-pending" style="width: 0%"></div>
+        <div class="dist-seg seg-running" id="seg-running" style="width: 0%"></div>
+        <div class="dist-seg seg-completed" id="seg-completed" style="width: 0%"></div>
+        <div class="dist-seg seg-dead" id="seg-dead" style="width: 0%"></div>
+      </div>
+      <div class="dist-legend">
+        <span class="legend-item"><span class="swatch seg-pending"></span>Pending: <strong id="cnt-pending">0</strong></span>
+        <span class="legend-item"><span class="swatch seg-running"></span>Running: <strong id="cnt-running">0</strong></span>
+        <span class="legend-item"><span class="swatch seg-completed"></span>Completed: <strong id="cnt-completed">0</strong></span>
+        <span class="legend-item"><span class="swatch seg-dead"></span>Dead (DLQ): <strong id="cnt-dead">0</strong></span>
+        <span class="legend-item dim">Expired leases waiting recovery: <strong id="cnt-expired" style="color: var(--text-muted)">0</strong></span>
+      </div>
+    </section>
+
+    <div class="main-grid">
+      <div class="stack">
+        <!-- Submit Job Card -->
+        <section class="card">
+          <div class="card-header">
+            <h2 class="card-title">Submit Job</h2>
+            <div class="presets">
+              <button class="btn-sm btn-ghost" data-preset="slugify">Text Slugify</button>
+              <button class="btn-sm btn-ghost" data-preset="flaky-ok">Flaky (Retry → OK)</button>
+              <button class="btn-sm btn-ghost" data-preset="flaky-dead">Poison (→ DLQ)</button>
+              <button class="btn-sm btn-ghost" data-preset="idempotent">Idempotent Write</button>
+              <button class="btn-sm btn-ghost" data-preset="slow">Slow 6s</button>
+            </div>
+          </div>
+          <div class="card-body">
+            <form id="submit-form">
+              <div class="form-grid">
+                <div class="field">
+                  <label for="job-type">Job Type</label>
+                  <select id="job-type">
+                    <option value="text_transform">text_transform</option>
+                    <option value="flaky_task">flaky_task</option>
+                    <option value="idempotent_write">idempotent_write</option>
+                    <option value="slow_task">slow_task</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="idem-key">Idempotency-Key (optional — test replay / 409 conflict)</label>
+                  <div class="input-group">
+                    <input id="idem-key" type="text" placeholder="e.g. demo-order-1" autocomplete="off">
+                    <button type="button" class="btn-sm" id="gen-key-btn" title="Generate unique key">New</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="form-row-3">
+                <div class="field">
+                  <label for="max-attempts">maxAttempts (optional)</label>
+                  <input id="max-attempts" type="number" min="1" max="20" placeholder="default (3)">
+                </div>
+                <div class="field">
+                  <label for="backoff-base">backoffBaseMs (optional)</label>
+                  <input id="backoff-base" type="number" min="10" max="600000" placeholder="default (500)">
+                </div>
+                <div class="field">
+                  <label for="backoff-max">backoffMaxMs (optional)</label>
+                  <input id="backoff-max" type="number" min="10" max="3600000" placeholder="default (30000)">
+                </div>
+              </div>
+
+              <div class="field">
+                <label for="job-payload">Payload JSON</label>
+                <textarea id="job-payload" class="payload-input" spellcheck="false"></textarea>
+              </div>
+
+              <div class="submit-footer">
+                <span class="submit-hint" id="submit-hint">Re-submitting the same Idempotency-Key returns 200 (replayed); changing the payload returns 409.</span>
+                <button type="submit" class="btn-primary" id="submit-btn">Enqueue Job</button>
+              </div>
+            </form>
+            <div id="submit-result" style="display: none;"></div>
+          </div>
+        </section>
+
+        <!-- Jobs & DLQ Explorer -->
+        <section class="card">
+          <div class="card-header">
+            <div class="tabs" role="tablist">
+              <button class="tab active" data-tab="all">All <span class="tab-badge" id="badge-all">0</span></button>
+              <button class="tab" data-tab="pending">Pending <span class="tab-badge" id="badge-pending">0</span></button>
+              <button class="tab" data-tab="running">Running <span class="tab-badge" id="badge-running">0</span></button>
+              <button class="tab" data-tab="completed">Completed <span class="tab-badge" id="badge-completed">0</span></button>
+              <button class="tab" data-tab="dlq">DLQ <span class="tab-badge dead" id="badge-dlq">0</span></button>
+            </div>
+          </div>
+
+          <div class="filters">
+            <select id="filter-type" aria-label="Filter by type">
+              <option value="">All types</option>
+              <option value="text_transform">text_transform</option>
+              <option value="flaky_task">flaky_task</option>
+              <option value="idempotent_write">idempotent_write</option>
+              <option value="slow_task">slow_task</option>
+            </select>
+            <input id="filter-idem" type="text" placeholder="Exact Idempotency-Key filter..." autocomplete="off">
+            <select id="filter-sort" aria-label="Sort order">
+              <option value="created_at_desc">Newest first</option>
+              <option value="created_at_asc">Oldest first</option>
+            </select>
+            <select id="filter-limit" aria-label="Page size">
+              <option value="10">10 / page</option>
+              <option value="20" selected>20 / page</option>
+              <option value="50">50 / page</option>
+            </select>
+          </div>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Job ID</th>
+                  <th>Type</th>
+                  <th>Status</th>
+                  <th>Attempts</th>
+                  <th>Worker</th>
+                  <th>Updated / Retry</th>
+                  <th style="text-align: right;">Actions</th>
+                </tr>
+              </thead>
+              <tbody id="jobs-tbody">
+                <tr><td colspan="7" class="empty-cell">Loading jobs...</td></tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="pagination">
+            <span id="page-info">—</span>
+            <div style="display: flex; gap: 6px;">
+              <button class="btn-sm" id="prev-page-btn" disabled>Prev</button>
+              <button class="btn-sm" id="next-page-btn" disabled>Next</button>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <!-- Right Sidebar -->
+      <aside class="stack">
+        <section class="card">
+          <div class="card-header">
+            <h2 class="card-title">Workers Pool</h2>
+            <span class="pill pill-mono" id="worker-stale-threshold">stale &gt; —</span>
+          </div>
+          <div class="card-body">
+            <div class="worker-list" id="worker-list">
+              <div class="dim" style="font-size: 12.5px;">Loading workers...</div>
+            </div>
+          </div>
+        </section>
+
+        <section class="card">
+          <div class="card-header">
+            <h2 class="card-title">Delivery &amp; Attempts</h2>
+            <span class="pill pill-accent">at-least-once</span>
+          </div>
+          <div class="card-body">
+            <div class="kv-list" id="attempts-kv">
+              <div class="kv-row"><span class="muted">Completed attempts</span><span class="kv-val" id="att-completed">0</span></div>
+              <div class="kv-row"><span class="muted">Failed attempts</span><span class="kv-val" id="att-failed">0</span></div>
+              <div class="kv-row"><span class="muted">Lease expired</span><span class="kv-val" id="att-expired">0</span></div>
+              <div class="kv-row"><span class="muted">Released (shutdown)</span><span class="kv-val" id="att-released">0</span></div>
+              <div class="kv-row"><span class="muted">Lease recoveries</span><span class="kv-val" id="dup-recoveries">0</span></div>
+              <div class="kv-row"><span class="muted">Unique effects</span><span class="kv-val" id="dup-effects">0</span></div>
+              <div class="kv-row"><span class="muted">Effect invocations</span><span class="kv-val" id="dup-invocations">0</span></div>
+              <div class="kv-row"><span class="muted">Deduplicated duplicates</span><span class="kv-val" id="dup-deduped">0</span></div>
+            </div>
+          </div>
+        </section>
+      </aside>
+    </div>
+  </div>
+
+  <!-- Job Inspector Drawer -->
+  <div class="overlay" id="drawer-overlay" aria-hidden="true">
+    <div class="drawer" role="dialog" aria-modal="true" aria-label="Job Inspector">
+      <div class="drawer-header">
+        <div style="min-width: 0;">
+          <div style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+            <span class="mono" style="font-weight: 700; word-break: break-all;" id="drawer-job-id">—</span>
+            <span id="drawer-status-pill"></span>
+          </div>
+          <div class="muted" style="font-size: 12px; margin-top: 3px;" id="drawer-subtitle">—</div>
+        </div>
+        <button class="btn-sm btn-ghost" id="drawer-close-btn">Close</button>
+      </div>
+      <div class="drawer-body" id="drawer-body"></div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+    const state = {
+      tab: 'all',
+      windowSeconds: 60,
+      offset: 0,
+      limit: 20,
+      typeFilter: '',
+      idemFilter: '',
+      sort: 'created_at_desc',
+      live: true,
+      timer: null,
+      refreshing: false,
+      activeJobId: null
+    };
+
+    const PRESETS = {
+      slugify: {
+        type: 'text_transform',
+        payload: { text: 'Distributed Job Queue Demo!', operation: 'slugify' },
+        maxAttempts: '', backoffBaseMs: '', backoffMaxMs: ''
+      },
+      'flaky-ok': {
+        type: 'flaky_task',
+        payload: { value: 'recovered-after-retry', failAttempts: 1, workMs: 80 },
+        maxAttempts: '3', backoffBaseMs: '400', backoffMaxMs: '2000'
+      },
+      'flaky-dead': {
+        type: 'flaky_task',
+        payload: { value: 'poison-job', failAttempts: 5, errorMessage: 'Simulated upstream 503' },
+        maxAttempts: '2', backoffBaseMs: '200', backoffMaxMs: '800'
+      },
+      idempotent: {
+        type: 'idempotent_write',
+        payload: { effectKey: 'invoice-ui-1', value: { amount: 125, currency: 'USD' }, beforeEffectMs: 0, afterEffectMs: 100 },
+        maxAttempts: '3', backoffBaseMs: '', backoffMaxMs: ''
+      },
+      slow: {
+        type: 'slow_task',
+        payload: { durationMs: 6000, label: 'dashboard-slow-demo' },
+        maxAttempts: '3', backoffBaseMs: '', backoffMaxMs: ''
+      }
+    };
+
+    function escapeHtml(value) {
+      return String(value ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function shortId(id) {
+      if (!id) return '—';
+      return id.length > 18 ? `${id.slice(0, 12)}…${id.slice(-4)}` : id;
+    }
+
+    function fmtAge(isoOrMs) {
+      if (!isoOrMs) return '—';
+      const ms = typeof isoOrMs === 'number' ? isoOrMs : Date.parse(isoOrMs);
+      if (!Number.isFinite(ms)) return '—';
+      const diff = Date.now() - ms;
+      if (diff < -1000) return `in ${Math.ceil(-diff / 1000)}s`;
+      const abs = Math.max(0, Math.round(diff / 1000));
+      if (abs < 60) return `${abs}s ago`;
+      if (abs < 3600) return `${Math.floor(abs / 60)}m ago`;
+      return `${Math.floor(abs / 3600)}h ago`;
+    }
+
+    function fmtMs(ms) {
+      if (ms === null || ms === undefined) return '—';
+      if (ms < 1000) return `${ms}ms`;
+      return `${(ms / 1000).toFixed(1)}s`;
+    }
+
+    function statusPill(status) {
+      const map = {
+        pending: 'pill-warn',
+        running: 'pill-info',
+        completed: 'pill-ok',
+        dead: 'pill-err',
+        active: 'pill-ok',
+        draining: 'pill-warn',
+        stopped: '',
+        failed: 'pill-err',
+        lease_expired: 'pill-warn',
+        released: 'pill-accent',
+        claimed: 'pill-info'
+      };
+      const cls = map[status] || '';
+      return `<span class="pill ${cls}">${escapeHtml(status)}</span>`;
+    }
+
+    let toastTimer = null;
+    function showToast(msg, kind = 'ok') {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.className = `toast show ${kind}`;
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => { el.className = 'toast'; }, 2600);
+    }
+
+    async function apiFetch(path, options) {
+      const res = await fetch(path, options);
+      let data = null;
+      try { data = await res.json(); } catch { data = null; }
+      return { ok: res.ok, status: res.status, data };
+    }
+
+    function applyPreset(name) {
+      const p = PRESETS[name];
+      if (!p) return;
+      document.getElementById('job-type').value = p.type;
+      document.getElementById('job-payload').value = JSON.stringify(p.payload, null, 2);
+      document.getElementById('max-attempts').value = p.maxAttempts;
+      document.getElementById('backoff-base').value = p.backoffBaseMs;
+      document.getElementById('backoff-max').value = p.backoffMaxMs;
+    }
+
+    function generateKey() {
+      return `ui-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
+    }
+
+    function renderHealth(res) {
+      const pill = document.getElementById('health-pill');
+      const driverPill = document.getElementById('driver-pill');
+      if (res.ok && res.data?.status === 'ok') {
+        pill.className = 'pill pill-ok';
+        pill.innerHTML = `<span class="dot"></span><span>DB Healthy • ${escapeHtml(res.data.storage?.latencyMs ?? '?')}ms</span>`;
+        driverPill.textContent = `driver: ${res.data.storage?.driver ?? 'unknown'}`;
+      } else {
+        pill.className = 'pill pill-err';
+        pill.innerHTML = `<span class="dot"></span><span>DB Unreachable</span>`;
+        driverPill.textContent = `driver: ${res.data?.storage?.driver ?? 'error'}`;
+      }
+    }
+
+    function renderMetrics(m) {
+      if (!m) return;
+      const q = m.queue || {};
+      const c = m.countsByStatus || {};
+      const r = m.rates || {};
+      const tp = m.throughput || {};
+      const w = m.workers || {};
+      const a = m.attemptsByOutcome || {};
+      const d = m.duplicates || {};
+
+      document.getElementById('driver-pill').textContent = `driver: ${m.storage?.driver ?? 'unknown'}`;
+      document.getElementById('kpi-depth').textContent = q.depth ?? 0;
+      document.getElementById('kpi-depth-sub').textContent = `${q.readyNow ?? 0} ready • ${q.scheduledFuture ?? 0} delayed`;
+
+      document.getElementById('kpi-window-tag').textContent = `${m.window?.seconds ?? 60}s`;
+      document.getElementById('kpi-throughput').textContent = tp.completedPerMinute ?? 0;
+      document.getElementById('kpi-throughput-sub').textContent = `${tp.completedInWindow ?? 0} completed in window`;
+
+      const fr = r.failureRate || {};
+      document.getElementById('kpi-failure-rate').textContent = `${fr.percentage ?? 0}%`;
+      document.getElementById('kpi-failure-sub').textContent = `${fr.numerator ?? 0} / ${fr.denominator ?? 0} terminal`;
+
+      const rr = r.retryRate || {};
+      document.getElementById('kpi-retry-rate').textContent = `${rr.percentage ?? 0}%`;
+      document.getElementById('kpi-retry-sub').textContent = `${rr.numerator ?? 0} / ${rr.denominator ?? 0} started`;
+
+      document.getElementById('kpi-workers').textContent = `${w.healthy ?? 0} / ${w.total ?? 0}`;
+      document.getElementById('kpi-workers-sub').textContent = `${w.stale ?? 0} stale • ${d.deduplicatedDuplicateInvocations ?? 0} dedups`;
+
+      const total = Math.max(0, q.total ?? 0);
+      const denom = total || 1;
+      document.getElementById('dist-total').textContent = total;
+      const afr = r.attemptFailureRate || {};
+      document.getElementById('dist-attempt-rate').textContent =
+        `Attempt failure rate: ${afr.percentage ?? 0}% (${afr.numerator ?? 0}/${afr.denominator ?? 0})`;
+
+      document.getElementById('seg-pending').style.width = `${((c.pending ?? 0) / denom) * 100}%`;
+      document.getElementById('seg-running').style.width = `${((c.running ?? 0) / denom) * 100}%`;
+      document.getElementById('seg-completed').style.width = `${((c.completed ?? 0) / denom) * 100}%`;
+      document.getElementById('seg-dead').style.width = `${((c.dead ?? 0) / denom) * 100}%`;
+
+      document.getElementById('cnt-pending').textContent = c.pending ?? 0;
+      document.getElementById('cnt-running').textContent = c.running ?? 0;
+      document.getElementById('cnt-completed').textContent = c.completed ?? 0;
+      document.getElementById('cnt-dead').textContent = c.dead ?? 0;
+      document.getElementById('cnt-expired').textContent = q.expiredLeasesPendingRecovery ?? 0;
+
+      document.getElementById('badge-all').textContent = total;
+      document.getElementById('badge-pending').textContent = c.pending ?? 0;
+      document.getElementById('badge-running').textContent = c.running ?? 0;
+      document.getElementById('badge-completed').textContent = c.completed ?? 0;
+      document.getElementById('badge-dlq').textContent = c.dead ?? 0;
+
+      document.getElementById('att-completed').textContent = a.completed ?? 0;
+      document.getElementById('att-failed').textContent = a.failed ?? 0;
+      document.getElementById('att-expired').textContent = a.lease_expired ?? 0;
+      document.getElementById('att-released').textContent = a.released ?? 0;
+      document.getElementById('dup-recoveries').textContent = d.leaseExpiredRecoveries ?? 0;
+      document.getElementById('dup-effects').textContent = d.uniqueIdempotentEffects ?? 0;
+      document.getElementById('dup-invocations').textContent = d.totalIdempotentEffectInvocations ?? 0;
+      document.getElementById('dup-deduped').textContent = d.deduplicatedDuplicateInvocations ?? 0;
+
+      document.getElementById('worker-stale-threshold').textContent = `stale > ${fmtMs(w.staleThresholdMs ?? 15000)}`;
+      renderWorkers(w.items || []);
+    }
+
+    function renderWorkers(items) {
+      const container = document.getElementById('worker-list');
+      if (!items.length) {
+        container.innerHTML = `<div class="dim" style="font-size: 12.5px;">No workers have registered yet.</div>`;
+        return;
+      }
+      container.innerHTML = items.map((w) => {
+        const healthBadge = w.stale
+          ? '<span class="pill pill-err">stale</span>'
+          : w.healthy
+            ? '<span class="pill pill-ok">healthy</span>'
+            : statusPill(w.status);
+        return `
+          <div class="worker-item ${w.stale ? 'stale' : ''}">
+            <div class="worker-top">
+              <span class="worker-id">${escapeHtml(w.workerId)}</span>
+              ${healthBadge}
+            </div>
+            <div class="worker-stats">
+              <div><strong>${escapeHtml(w.jobsCompleted)}</strong>completed</div>
+              <div><strong>${escapeHtml(w.jobsFailed)}</strong>failed</div>
+              <div><strong>${escapeHtml(w.jobsReleased)}</strong>released</div>
+            </div>
+            <div class="worker-meta">
+              <span>slots: ${escapeHtml(w.concurrency)}</span>
+              <span>hb: ${escapeHtml(fmtMs(w.heartbeatAgeMs))} ago</span>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderJobs(data) {
+      const tbody = document.getElementById('jobs-tbody');
+      const items = data?.items || [];
+      const p = data?.pagination || { limit: state.limit, offset: state.offset, total: 0, hasMore: false };
+
+      if (!items.length) {
+        const label = state.tab === 'dlq' ? 'Dead-letter queue is empty.' : 'No jobs match the current filters.';
+        tbody.innerHTML = `<tr><td colspan="7" class="empty-cell">${escapeHtml(label)}</td></tr>`;
+      } else {
+        tbody.innerHTML = items.map((job) => {
+          const nextOrUpdated = job.status === 'pending' && job.nextRunAtMs && job.nextRunAtMs > Date.now()
+            ? `retry ${fmtAge(job.nextRunAtMs)}`
+            : fmtAge(job.updatedAt);
+          const retryBtn = job.status === 'dead'
+            ? `<button class="btn-sm btn-warn" data-retry="${escapeHtml(job.id)}">Retry</button>`
+            : '';
+          return `
+            <tr data-inspect="${escapeHtml(job.id)}">
+              <td class="mono" title="${escapeHtml(job.id)}">${escapeHtml(shortId(job.id))}</td>
+              <td class="mono muted">${escapeHtml(job.type)}</td>
+              <td>${statusPill(job.status)}</td>
+              <td class="mono">${escapeHtml(job.attempts)} / ${escapeHtml(job.maxAttempts)}${job.recoveryCount > 0 ? ` <span class="pill pill-warn" style="padding:1px 5px;font-size:10px;">+${escapeHtml(job.recoveryCount)} rec</span>` : ''}</td>
+              <td class="mono muted" title="${escapeHtml(job.workerId || '')}">${escapeHtml(job.workerId ? shortId(job.workerId) : '—')}</td>
+              <td class="mono dim">${escapeHtml(nextOrUpdated)}</td>
+              <td>
+                <div class="actions-cell">
+                  ${retryBtn}
+                  <button class="btn-sm btn-ghost" data-inspect="${escapeHtml(job.id)}">Inspect</button>
+                </div>
+              </td>
+            </tr>
+          `;
+        }).join('');
+      }
+
+      const start = p.total === 0 ? 0 : p.offset + 1;
+      const end = Math.min(p.total, p.offset + items.length);
+      document.getElementById('page-info').textContent = `Showing ${start}–${end} of ${p.total}`;
+      document.getElementById('prev-page-btn').disabled = p.offset <= 0;
+      document.getElementById('next-page-btn').disabled = !p.hasMore;
+    }
+
+    async function refreshAll() {
+      if (state.refreshing) return;
+      state.refreshing = true;
+      try {
+        const listParams = new URLSearchParams({
+          limit: String(state.limit),
+          offset: String(state.offset)
+        });
+        if (state.typeFilter) listParams.set('type', state.typeFilter);
+
+        let jobsPath;
+        if (state.tab === 'dlq') {
+          jobsPath = `/v1/dlq?${listParams.toString()}`;
+        } else {
+          if (state.tab !== 'all') listParams.set('status', state.tab);
+          if (state.idemFilter) listParams.set('idempotencyKey', state.idemFilter);
+          listParams.set('sort', state.sort);
+          jobsPath = `/v1/jobs?${listParams.toString()}`;
+        }
+
+        const [healthRes, metricsRes, jobsRes] = await Promise.all([
+          apiFetch('/health'),
+          apiFetch(`/v1/metrics?windowSeconds=${state.windowSeconds}`),
+          apiFetch(jobsPath)
+        ]);
+
+        renderHealth(healthRes);
+        if (metricsRes.ok) renderMetrics(metricsRes.data);
+        if (jobsRes.ok) renderJobs(jobsRes.data);
+        document.getElementById('last-updated').textContent = `Updated ${new Date().toLocaleTimeString()}`;
+
+        if (state.activeJobId) {
+          await loadJobDetail(state.activeJobId, { quiet: true });
+        }
+      } finally {
+        state.refreshing = false;
+      }
+    }
+
+    function scheduleAutoRefresh() {
+      if (state.timer) clearInterval(state.timer);
+      state.timer = null;
+      const dot = document.getElementById('live-dot');
+      const label = document.getElementById('live-label');
+      if (state.live) {
+        dot.style.color = 'var(--ok)';
+        dot.classList.add('dot-pulse');
+        label.textContent = 'Live: 2s';
+        state.timer = setInterval(refreshAll, 2000);
+      } else {
+        dot.style.color = 'var(--text-dim)';
+        dot.classList.remove('dot-pulse');
+        label.textContent = 'Paused';
+      }
+    }
+
+    async function loadJobDetail(jobId, { quiet = false } = {}) {
+      const overlay = document.getElementById('drawer-overlay');
+      const body = document.getElementById('drawer-body');
+      state.activeJobId = jobId;
+      if (!quiet) {
+        overlay.classList.add('open');
+        overlay.setAttribute('aria-hidden', 'false');
+        document.getElementById('drawer-job-id').textContent = jobId;
+        document.getElementById('drawer-status-pill').innerHTML = '';
+        document.getElementById('drawer-subtitle').textContent = 'Loading...';
+        body.innerHTML = '<div class="dim">Loading job details...</div>';
+      }
+
+      const res = await apiFetch(`/v1/jobs/${encodeURIComponent(jobId)}`);
+      if (!res.ok || !res.data?.job) {
+        if (!quiet) {
+          body.innerHTML = `<div class="submit-result err">Failed to load job: ${escapeHtml(res.data?.error?.message || res.status)}</div>`;
+        }
+        return;
+      }
+
+      const j = res.data.job;
+      document.getElementById('drawer-job-id').textContent = j.id;
+      document.getElementById('drawer-status-pill').innerHTML = statusPill(j.status);
+      document.getElementById('drawer-subtitle').textContent =
+        `${j.type} • created ${j.createdAt || '—'} • ${j.attempts}/${j.maxAttempts} attempts`;
+
+      const dlqSection = j.status === 'dead' ? `
+        <div class="dlq-retry-box">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+            <strong style="color:#fcd34d;">Dead-Lettered Job (${escapeHtml(j.dlqReason || 'unknown')})</strong>
+            <span class="mono dim">DLQ retries so far: ${escapeHtml(j.dlqRetryCount)}</span>
+          </div>
+          <div class="dlq-controls">
+            <label style="display:inline-flex;align-items:center;gap:6px;">
+              <input type="checkbox" id="dlq-reset-attempts" checked> Reset attempts
+            </label>
+            <label style="display:inline-flex;align-items:center;gap:6px;">
+              delayMs <input type="number" id="dlq-delay-ms" min="0" max="3600000" value="0">
+            </label>
+            <button class="btn-sm btn-warn" id="dlq-retry-confirm-btn">Retry from DLQ</button>
+          </div>
+        </div>
+      ` : '';
+
+      const attempts = j.attemptHistory || [];
+      const attemptsHtml = attempts.length
+        ? attempts.map((a) => `
+          <div class="attempt-card">
+            <div class="attempt-top">
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                <strong class="mono">#${escapeHtml(a.attemptNumber)}</strong>
+                ${statusPill(a.outcome)}
+                ${a.recoveredFromExpiry ? '<span class="pill pill-warn">recovered</span>' : ''}
+              </div>
+              <span class="mono dim">${escapeHtml(fmtMs(a.durationMs))}</span>
+            </div>
+            <div class="mono muted" style="font-size:11.5px;">worker: ${escapeHtml(a.workerId)} • lease: ${escapeHtml(shortId(a.leaseToken))}</div>
+            <div class="dim" style="font-size:11px;">started: ${escapeHtml(a.startedAt || '—')}${a.finishedAt ? ` • finished: ${escapeHtml(a.finishedAt)}` : ''}</div>
+            ${a.error ? `<div style="color:#fca5a5;font-family:var(--mono);font-size:11.5px;">${escapeHtml(a.error)}</div>` : ''}
+          </div>
+        `).join('')
+        : '<div class="dim" style="font-size:12.5px;">No attempts recorded yet.</div>';
+
+      body.innerHTML = `
+        ${dlqSection}
+        <div class="meta-grid">
+          <div class="meta-box"><span>Idempotency Key</span><strong>${escapeHtml(j.idempotencyKey || '—')}</strong></div>
+          <div class="meta-box"><span>Current Worker</span><strong>${escapeHtml(j.workerId || '—')}</strong></div>
+          <div class="meta-box"><span>Backoff (base / max)</span><strong>${escapeHtml(j.backoffBaseMs)}ms / ${escapeHtml(j.backoffMaxMs)}ms</strong></div>
+          <div class="meta-box"><span>Recoveries / DLQ Retries</span><strong>${escapeHtml(j.recoveryCount)} / ${escapeHtml(j.dlqRetryCount)}</strong></div>
+          <div class="meta-box"><span>Next Eligible Run</span><strong>${escapeHtml(j.nextRunAt || '—')}</strong></div>
+          <div class="meta-box"><span>Completed At</span><strong>${escapeHtml(j.completedAt || '—')}</strong></div>
+        </div>
+        ${j.lastError ? `<div class="drawer-section"><h4>Last Error</h4><pre class="json-box" style="color:#fca5a5;">${escapeHtml(j.lastError)}</pre></div>` : ''}
+        <div class="drawer-section"><h4>Payload</h4><pre class="json-box">${escapeHtml(JSON.stringify(j.payload, null, 2))}</pre></div>
+        ${j.result !== null && j.result !== undefined ? `<div class="drawer-section"><h4>Result</h4><pre class="json-box" style="color:#6ee7b7;">${escapeHtml(JSON.stringify(j.result, null, 2))}</pre></div>` : ''}
+        <div class="drawer-section"><h4>Attempt History (${attempts.length})</h4><div class="attempt-list">${attemptsHtml}</div></div>
+      `;
+
+      const confirmBtn = document.getElementById('dlq-retry-confirm-btn');
+      if (confirmBtn) {
+        confirmBtn.onclick = async () => {
+          const resetAttempts = document.getElementById('dlq-reset-attempts').checked;
+          const delayMs = Number.parseInt(document.getElementById('dlq-delay-ms').value || '0', 10) || 0;
+          await retryDlq(j.id, { resetAttempts, delayMs });
+        };
+      }
+    }
+
+    function closeDrawer() {
+      state.activeJobId = null;
+      const overlay = document.getElementById('drawer-overlay');
+      overlay.classList.remove('open');
+      overlay.setAttribute('aria-hidden', 'true');
+    }
+
+    async function retryDlq(jobId, opts = { resetAttempts: true, delayMs: 0 }) {
+      const res = await apiFetch(`/v1/dlq/${encodeURIComponent(jobId)}/retry`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(opts)
+      });
+      if (res.ok) {
+        showToast(`Requeued ${shortId(jobId)} from DLQ`, 'ok');
+        await refreshAll();
+      } else {
+        showToast(res.data?.error?.message || `Retry failed (${res.status})`, 'err');
+      }
+    }
+
+    // Event bindings
+    document.querySelectorAll('[data-preset]').forEach((btn) => {
+      btn.addEventListener('click', () => applyPreset(btn.dataset.preset));
+    });
+
+    document.getElementById('job-type').addEventListener('change', (e) => {
+      const map = {
+        text_transform: 'slugify',
+        flaky_task: 'flaky-ok',
+        idempotent_write: 'idempotent',
+        slow_task: 'slow'
+      };
+      if (map[e.target.value]) applyPreset(map[e.target.value]);
+    });
+
+    document.getElementById('gen-key-btn').addEventListener('click', () => {
+      document.getElementById('idem-key').value = generateKey();
+    });
+
+    document.getElementById('submit-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const resultEl = document.getElementById('submit-result');
+      const btn = document.getElementById('submit-btn');
+      let payload;
+      try {
+        payload = JSON.parse(document.getElementById('job-payload').value || '{}');
+      } catch (err) {
+        resultEl.style.display = 'flex';
+        resultEl.className = 'submit-result err';
+        resultEl.innerHTML = `<span>Invalid JSON payload: ${escapeHtml(err.message)}</span>`;
+        return;
+      }
+
+      const body = { type: document.getElementById('job-type').value, payload };
+      const maxAtt = document.getElementById('max-attempts').value;
+      const bBase = document.getElementById('backoff-base').value;
+      const bMax = document.getElementById('backoff-max').value;
+      if (maxAtt) body.maxAttempts = Number.parseInt(maxAtt, 10);
+      if (bBase) body.backoffBaseMs = Number.parseInt(bBase, 10);
+      if (bMax) body.backoffMaxMs = Number.parseInt(bMax, 10);
+
+      const headers = { 'Content-Type': 'application/json' };
+      const idemKey = document.getElementById('idem-key').value.trim();
+      if (idemKey) headers['Idempotency-Key'] = idemKey;
+
+      btn.disabled = true;
+      try {
+        const res = await apiFetch('/v1/jobs', {
+          method: 'POST',
+          headers,
+          body: JSON.stringify(body)
+        });
+        resultEl.style.display = 'flex';
+        if (res.status === 201) {
+          resultEl.className = 'submit-result ok';
+          resultEl.innerHTML = `<span><strong>201 Created</strong> — enqueued <span class="mono">${escapeHtml(res.data.jobId)}</span></span><button type="button" class="btn-sm" id="inspect-submitted-btn">Inspect</button>`;
+          document.getElementById('inspect-submitted-btn').onclick = () => loadJobDetail(res.data.jobId);
+          await refreshAll();
+        } else if (res.status === 200 && res.data?.replayed) {
+          resultEl.className = 'submit-result replay';
+          resultEl.innerHTML = `<span><strong>200 Replayed</strong> — idempotency hit for <span class="mono">${escapeHtml(res.data.jobId)}</span></span><button type="button" class="btn-sm" id="inspect-submitted-btn">Inspect</button>`;
+          document.getElementById('inspect-submitted-btn').onclick = () => loadJobDetail(res.data.jobId);
+        } else {
+          resultEl.className = 'submit-result err';
+          resultEl.innerHTML = `<span><strong>${escapeHtml(res.status)} ${escapeHtml(res.data?.error?.code || 'ERROR')}</strong> — ${escapeHtml(res.data?.error?.message || 'Request failed')}</span>`;
+        }
+      } finally {
+        btn.disabled = false;
+      }
+    });
+
+    document.querySelectorAll('.tab').forEach((tab) => {
+      tab.addEventListener('click', () => {
+        document.querySelectorAll('.tab').forEach((t) => t.classList.remove('active'));
+        tab.classList.add('active');
+        state.tab = tab.dataset.tab;
+        state.offset = 0;
+        const isDlq = state.tab === 'dlq';
+        document.getElementById('filter-idem').disabled = isDlq;
+        document.getElementById('filter-sort').disabled = isDlq;
+        refreshAll();
+      });
+    });
+
+    document.getElementById('filter-type').addEventListener('change', (e) => {
+      state.typeFilter = e.target.value;
+      state.offset = 0;
+      refreshAll();
+    });
+    document.getElementById('filter-idem').addEventListener('input', (e) => {
+      state.idemFilter = e.target.value.trim();
+      state.offset = 0;
+      refreshAll();
+    });
+    document.getElementById('filter-sort').addEventListener('change', (e) => {
+      state.sort = e.target.value;
+      state.offset = 0;
+      refreshAll();
+    });
+    document.getElementById('filter-limit').addEventListener('change', (e) => {
+      state.limit = Number.parseInt(e.target.value, 10);
+      state.offset = 0;
+      refreshAll();
+    });
+    document.getElementById('prev-page-btn').addEventListener('click', () => {
+      state.offset = Math.max(0, state.offset - state.limit);
+      refreshAll();
+    });
+    document.getElementById('next-page-btn').addEventListener('click', () => {
+      state.offset += state.limit;
+      refreshAll();
+    });
+
+    document.getElementById('jobs-tbody').addEventListener('click', (e) => {
+      const retryTarget = e.target.closest('[data-retry]');
+      if (retryTarget) {
+        e.stopPropagation();
+        retryDlq(retryTarget.dataset.retry);
+        return;
+      }
+      const inspectTarget = e.target.closest('[data-inspect]');
+      if (inspectTarget) {
+        loadJobDetail(inspectTarget.dataset.inspect);
+      }
+    });
+
+    document.getElementById('window-select').addEventListener('change', (e) => {
+      state.windowSeconds = Number.parseInt(e.target.value, 10);
+      refreshAll();
+    });
+    document.getElementById('refresh-btn').addEventListener('click', refreshAll);
+    document.getElementById('toggle-live-btn').addEventListener('click', () => {
+      state.live = !state.live;
+      scheduleAutoRefresh();
+    });
+
+    document.getElementById('drawer-close-btn').addEventListener('click', closeDrawer);
+    document.getElementById('drawer-overlay').addEventListener('click', (e) => {
+      if (e.target === e.currentTarget) closeDrawer();
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && state.activeJobId) closeDrawer();
+    });
+
+    // Boot
+    applyPreset('slugify');
+    refreshAll();
+    scheduleAutoRefresh();
+  </script>
+</body>
+</html>

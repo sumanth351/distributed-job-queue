@@ -127,7 +127,8 @@ All endpoints return JSON with an `X-Request-Id` header. Errors follow:
 
 | Method & Path | Description | Status Codes |
 | --- | --- | --- |
-| `GET /` | Service summary, active driver, supported handlers, endpoint list | `200` |
+| `GET /` | Service summary, active driver, dashboard link, supported handlers, endpoint list | `200` |
+| `GET /dashboard` | Built-in live ops dashboard (metrics, workers, job submitter, DLQ retry, attempt inspector); `/ui` redirects here | `200`, `302` |
 | `GET /health` | Checks durable store reachability (`SELECT 1`) and latency | `200`, `503` |
 | `POST /v1/jobs` | Submit job (supports `Idempotency-Key` header or `idempotencyKey` body field) | `201` (new), `200` (replay), `400`, `409`, `413` |
 | `GET /v1/jobs/:id` | Get job status, result/error, timestamps, and `attemptHistory` (`?includeAttempts=false` to omit) | `200`, `404` |
@@ -163,6 +164,22 @@ curl -X POST http://127.0.0.1:3000/v1/dlq/<JOB_ID>/retry \
 # Read metrics over a 60-second window
 curl "http://127.0.0.1:3000/v1/metrics?windowSeconds=60"
 ```
+
+---
+
+## Live Web Dashboard
+
+The API includes a lightweight, zero-dependency monitoring UI (`src/api/dashboard.html`) served directly at:
+
+- **Dashboard:** `http://127.0.0.1:3000/dashboard` (`/ui` redirects here; `GET /` continues to return JSON)
+
+Features:
+- Live DB health indicator, storage driver badge, configurable metrics window (`60s` / `5m` / `15m` / `1h`), and 2-second auto-refresh toggle.
+- KPI cards (`Queue Depth`, `Completed / min`, `Failure Rate`, `Retry Rate`, `Healthy Workers`) and status distribution bar.
+- Job submission form with quick presets (`Text Slugify`, `Flaky (Retry → OK)`, `Poison (→ DLQ)`, `Idempotent Write`, `Slow 6s`) and `Idempotency-Key` testing (`201 Created`, `200 Replayed`, `409 Conflict`).
+- Tabbed **Jobs & DLQ** explorer with type/idempotency/sort/pagination controls and a one-click **Retry** button on dead-lettered jobs.
+- Slide-over **Job Inspector** showing full metadata, payload, result, error, `leaseToken` fencing tokens, and attempt history timeline.
+- Live **Workers Pool** health cards (highlights stale/crashed workers) and **Delivery & Attempts** deduplication counters.
 
 ---
 
@@ -297,7 +314,7 @@ Environment: Windows, Node.js `v25.8.2`, SQLite `3.52.0` (`node:sqlite`, WAL, `s
 
 ### Automated Tests (`npm test`)
 
-- **19 / 19 passed** across 3 suites (`test/api.test.js`, `test/multiprocess.test.js`, `test/queue.test.js`) in `11.52 s`.
+- **20 / 20 passed** across 3 suites (`test/api.test.js`, `test/multiprocess.test.js`, `test/queue.test.js`) in `11.54 s`.
 - Covers persistence across close/reopen, idempotency replay & `409` conflict, atomic concurrent claiming (in-process & 3 OS worker processes), deterministic result retrieval, exponential backoff timing, DLQ transition & retry (`200`/`404`/`409`), lease expiry recovery & fencing-token rejection of stale workers, poison-pill protection, duplicate-delivery deduplication, graceful shutdown (fast drain, prompt timeout release/refund even for non-aborting handlers, and release when a claim races with shutdown), `attemptFailureRate` including `lease_expired` attempts, API validation (including malformed URL encoding → `400`), health (`200`/`503`), IPC OS-process graceful shutdown, and real `SIGKILL` recovery.
 
 ### Load & Metrics Run (`npm run demo:load`)
@@ -369,6 +386,7 @@ distributed-job-queue/
 │   │   ├── sqliteStore.js
 │   │   └── postgresStore.js
 │   ├── api/
+│   │   ├── dashboard.html
 │   │   ├── server.js
 │   │   └── main.js
 │   └── worker/

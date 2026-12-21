@@ -252,4 +252,28 @@ describe('REST API integration tests', () => {
 
     await worker.stop();
   });
+
+  it('serves the built-in HTML dashboard at /dashboard and redirects /ui while keeping / as JSON', async () => {
+    const rootRes = await fetch(`${baseUrl}/`);
+    assert.equal(rootRes.status, 200);
+    const rootBody = await rootRes.json();
+    assert.equal(rootBody.service, 'distributed-job-queue');
+    assert.equal(rootBody.dashboard, '/dashboard');
+    assert.ok(rootBody.endpoints.includes('GET /dashboard'));
+
+    const uiRes = await fetch(`${baseUrl}/ui`, { redirect: 'manual' });
+    assert.equal(uiRes.status, 302);
+    assert.equal(uiRes.headers.get('location'), '/dashboard');
+
+    const dashRes = await fetch(`${baseUrl}/dashboard`);
+    assert.equal(dashRes.status, 200);
+    assert.match(dashRes.headers.get('content-type') || '', /^text\/html/i);
+    assert.equal(dashRes.headers.get('x-content-type-options'), 'nosniff');
+    const html = await dashRes.text();
+    assert.match(html, /Distributed Job Queue/);
+    assert.match(html, /\/v1\/metrics/);
+
+    const badDashMethod = await fetch(`${baseUrl}/dashboard`, { method: 'POST' });
+    assert.equal(badDashMethod.status, 405);
+  });
 });

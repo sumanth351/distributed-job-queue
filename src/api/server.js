@@ -1,8 +1,20 @@
 import crypto from 'node:crypto';
+import fs from 'node:fs';
 import http from 'node:http';
+import { fileURLToPath } from 'node:url';
 import { listHandlerTypes, validateJobSubmission } from '../handlers/index.js';
 import { summarizePayload } from '../logger.js';
 import { NotFoundError, QueueError, ValidationError } from '../storage/errors.js';
+
+const DASHBOARD_PATH = fileURLToPath(new URL('./dashboard.html', import.meta.url));
+let cachedDashboardHtml = null;
+
+function getDashboardHtml() {
+  if (cachedDashboardHtml === null) {
+    cachedDashboardHtml = fs.readFileSync(DASHBOARD_PATH, 'utf8');
+  }
+  return cachedDashboardHtml;
+}
 
 const VALID_STATUSES = new Set(['pending', 'running', 'completed', 'dead']);
 const VALID_SORTS = new Set(['created_at_desc', 'created_at_asc']);
@@ -147,8 +159,10 @@ export function createApiServer({ store, config, logger }) {
           {
             service: 'distributed-job-queue',
             storageDriver: store.driver,
+            dashboard: '/dashboard',
             handlers: listHandlerTypes(),
             endpoints: [
+              'GET /dashboard',
               'GET /health',
               'POST /v1/jobs',
               'GET /v1/jobs',
@@ -160,6 +174,33 @@ export function createApiServer({ store, config, logger }) {
           },
           requestId
         );
+        return;
+      }
+
+      // GET /ui -> redirect to /dashboard
+      if ((pathname === '/ui' || pathname === '/ui/') && method === 'GET') {
+        statusCode = 302;
+        res.writeHead(statusCode, {
+          Location: '/dashboard',
+          'X-Request-Id': requestId
+        });
+        res.end();
+        return;
+      }
+
+      // GET /dashboard
+      if ((pathname === '/dashboard' || pathname === '/dashboard/') && method === 'GET') {
+        const html = getDashboardHtml();
+        statusCode = 200;
+        res.writeHead(statusCode, {
+          'Content-Type': 'text/html; charset=utf-8',
+          'Content-Length': Buffer.byteLength(html),
+          'Cache-Control': 'no-store',
+          'X-Content-Type-Options': 'nosniff',
+          'Referrer-Policy': 'no-referrer',
+          'X-Request-Id': requestId
+        });
+        res.end(html);
         return;
       }
 
@@ -406,7 +447,7 @@ export function createApiServer({ store, config, logger }) {
       }
 
       // Method / route errors
-      const knownPaths = ['/health', '/v1/jobs', '/v1/dlq', '/v1/metrics', '/'];
+      const knownPaths = ['/health', '/v1/jobs', '/v1/dlq', '/v1/metrics', '/', '/dashboard', '/dashboard/', '/ui', '/ui/'];
       if (knownPaths.includes(pathname) || jobMatch || dlqRetryMatch) {
         statusCode = 405;
         sendJson(
