@@ -1,0 +1,24 @@
+{
+  "name": "distributed-job-queue",
+  "version": "1.0.0",
+  "description": "Durable distributed job queue and worker pool with idempotency, retries, exponential backoff, DLQ, lease-expiry recovery, metrics, and graceful shutdown.",
+  "type": "module",
+  "private": true,
+  "engines": {
+    "node": ">=22.5.0"
+  },
+  "scripts": {
+    "build": "node --check src/config.js && node --check src/logger.js && node --check src/storage/errors.js && node --check src/storage/backoff.js && node --check src/storage/index.js && node --check src/storage/sqliteStore.js && node --check src/storage/postgresStore.js && node --check src/handlers/index.js && node --check src/worker/runtime.js && node --check src/worker/main.js && node --check src/api/server.js && node --check src/api/main.js && node --check scripts/run-cluster.mjs && node --check scripts/load-demo.mjs && node --check scripts/worker-stop-demo.mjs",
+    "start": "node scripts/run-cluster.mjs",
+    "start:api": "node src/api/main.js",
+    "start:worker": "node src/worker/main.js",
+    "start:cluster": "node scripts/run-cluster.mjs",
+    "demo:load": "node scripts/load-demo.mjs",
+    "demo:kill": "node scripts/worker-stop-demo.mjs",
+    "test": "node --test --test-concurrency=1 test/queue.test.js test/api.test.js test/multiprocess.test.js",
+    "test:postgres": "node --test --test-concurrency=1 test/postgres.test.js"
+  },
+  "optionalDependencies": {
+    "pg": "^8.13.1"
+  }
+}

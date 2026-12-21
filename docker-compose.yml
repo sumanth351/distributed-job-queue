@@ -1,0 +1,68 @@
+# Local development stack with PostgreSQL, REST API, and 3 concurrent worker containers.
+# Requires Docker Engine + Docker Compose v2 and optional `pg` package installed in the image
+# (uncomment `RUN npm install pg` in Dockerfile, or run with STORAGE_DRIVER=sqlite using a shared volume).
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: queue
+      POSTGRES_PASSWORD: queue_dev_password
+      POSTGRES_DB: jobqueue
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./sql/postgres_schema.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U queue -d jobqueue"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api:
+    build: .
+    command: ["node", "src/api/main.js"]
+    environment:
+      STORAGE_DRIVER: postgres
+      DATABASE_URL: postgres://queue:queue_dev_password@postgres:5432/jobqueue
+      API_HOST: 0.0.0.0
+      API_PORT: 3000
+      DEFAULT_MAX_ATTEMPTS: 3
+      BACKOFF_BASE_MS: 500
+      BACKOFF_MAX_MS: 30000
+      LEASE_DURATION_MS: 10000
+      HEARTBEAT_INTERVAL_MS: 3000
+      WORKER_STALE_MS: 15000
+      LOG_LEVEL: info
+    ports:
+      - "3000:3000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  worker:
+    build: .
+    command: ["node", "src/worker/main.js"]
+    environment:
+      STORAGE_DRIVER: postgres
+      DATABASE_URL: postgres://queue:queue_dev_password@postgres:5432/jobqueue
+      WORKER_CONCURRENCY: 2
+      WORKER_POLL_INTERVAL_MS: 150
+      LEASE_DURATION_MS: 10000
+      HEARTBEAT_INTERVAL_MS: 3000
+      SHUTDOWN_TIMEOUT_MS: 5000
+      LOG_LEVEL: info
+    depends_on:
+      postgres:
+        condition: service_healthy
+    deploy:
+      replicas: 3
+    stop_grace_period: 10s
+
+volumes:
+  pgdata:
