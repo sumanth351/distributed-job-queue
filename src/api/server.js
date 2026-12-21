@@ -150,8 +150,18 @@ export function createApiServer({ store, config, logger }) {
         return;
       }
 
-      // GET /
+      // GET / (redirect browsers to /dashboard; keep JSON for API clients)
       if (pathname === '/' && method === 'GET') {
+        const accept = String(req.headers.accept || '');
+        if (accept.includes('text/html')) {
+          statusCode = 302;
+          res.writeHead(statusCode, {
+            Location: '/dashboard',
+            'X-Request-Id': requestId
+          });
+          res.end();
+          return;
+        }
         statusCode = 200;
         sendJson(
           res,

@@ -261,6 +261,13 @@ describe('REST API integration tests', () => {
     assert.equal(rootBody.dashboard, '/dashboard');
     assert.ok(rootBody.endpoints.includes('GET /dashboard'));
 
+    const browserRootRes = await fetch(`${baseUrl}/`, {
+      headers: { Accept: 'text/html,application/xhtml+xml' },
+      redirect: 'manual'
+    });
+    assert.equal(browserRootRes.status, 302);
+    assert.equal(browserRootRes.headers.get('location'), '/dashboard');
+
     const uiRes = await fetch(`${baseUrl}/ui`, { redirect: 'manual' });
     assert.equal(uiRes.status, 302);
     assert.equal(uiRes.headers.get('location'), '/dashboard');
