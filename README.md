@@ -22,6 +22,32 @@ A complete, runnable **distributed job queue and worker pool** built with Node.j
 
 ---
 
+## Screenshots
+
+### Desktop Overview (`/dashboard`)
+Live PostgreSQL metrics, status distribution bar, job submission form with `Idempotency-Key` testing, and worker pool health cards:
+
+![Desktop Dashboard Overview](./docs/dashboard-desktop.png)
+
+### Dead-Letter Queue (DLQ) & Retry
+Filterable DLQ view showing exhausted `flaky_task` jobs with one-click **Retry** and **Inspect** actions:
+
+![Dead-Letter Queue View](./docs/dashboard-dlq.png)
+
+### Job Inspector — Real `SIGKILL` Crash Recovery & Deduplication
+Slide-over inspector on `job_8355bc91-e1c7-48cd-84e1-eb5e32ecb9ae` showing attempt #1 (`lease_expired` after killing `worker-6608435128de-1`), attempt #2 (`recovered` + `completed` by `worker-cabeb5cf458c-1`), distinct fencing tokens, and deduplicated `handler_effects` output (`applied: false`, `invocationCount: 2`):
+
+![Job Inspector Showing SIGKILL Recovery](./docs/dashboard-inspector.png)
+
+### Mobile Responsive View (`390×844`)
+<p align="center">
+  <img src="./docs/dashboard-mobile-overview.png" alt="Mobile Dashboard Overview" width="270" />
+  &nbsp;&nbsp;&nbsp;&nbsp;
+  <img src="./docs/dashboard-mobile-dlq.png" alt="Mobile DLQ Cards View" width="270" />
+</p>
+
+---
+
 ## Architecture
 
 ```
@@ -388,6 +414,9 @@ distributed-job-queue/
 ├── .gitignore
 ├── Dockerfile
 ├── docker-compose.yml
+├── render.yaml
+├── docs/
+│   └── dashboard-*.png
 ├── README.md
 ├── sql/
 │   ├── sqlite_schema.sql
