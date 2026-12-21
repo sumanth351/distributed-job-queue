@@ -63,6 +63,7 @@ function rateObj(numerator, denominator, formula) {
 export class PostgresJobStore {
   constructor({
     connectionString,
+    ssl = false,
     defaultMaxAttempts = 3,
     backoffBaseMs = 500,
     backoffMaxMs = 30_000,
@@ -70,6 +71,7 @@ export class PostgresJobStore {
   }) {
     this.driver = 'postgres';
     this.connectionString = connectionString;
+    this.ssl = Boolean(ssl);
     this.defaultMaxAttempts = defaultMaxAttempts;
     this.backoffBaseMs = backoffBaseMs;
     this.backoffMaxMs = backoffMaxMs;
@@ -88,9 +90,18 @@ export class PostgresJobStore {
       );
     }
     const Pool = pg.default?.Pool || pg.Pool;
-    this.pool = new Pool({ connectionString: this.connectionString });
+    const poolConfig = { connectionString: this.connectionString };
+    if (this.ssl) {
+      // Required for managed Postgres providers (e.g. Render) that use self-signed TLS certs.
+      poolConfig.ssl = { rejectUnauthorized: false };
+    }
+    this.pool = new Pool(poolConfig);
     const schemaSql = fs.readFileSync(SCHEMA_PATH, 'utf8');
-    await this.pool.query(schemaSql);
+    // Advisory lock prevents DDL races when API and workers boot together against a fresh database.
+    await this._withTx(async (client) => {
+      await client.query('SELECT pg_advisory_xact_lock(849201736)');
+      await client.query(schemaSql);
+    });
   }
 
   async _withTx(fn) {

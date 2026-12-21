@@ -193,7 +193,8 @@ Copy `.env.example` or set environment variables directly:
 | `SQLITE_PATH` | `./data/queue.sqlite` | Path to durable SQLite file |
 | `SQLITE_BUSY_TIMEOUT_MS` | `5000` | Busy lock wait timeout across OS processes |
 | `DATABASE_URL` | `postgres://queue:queue@localhost:5432/jobqueue` | PostgreSQL connection URL |
-| `API_HOST` / `API_PORT` | `127.0.0.1` / `3000` | HTTP bind host & port |
+| `DATABASE_SSL` | `false` | Set `true` for managed Postgres TLS with self-signed certs (e.g. Render) |
+| `API_HOST` / `API_PORT` | `127.0.0.1` / `3000` | HTTP bind host & port (`API_PORT` falls back to `PORT` if set) |
 | `MAX_BODY_BYTES` | `1048576` | Max JSON request size |
 | `DEFAULT_MAX_ATTEMPTS` | `3` | Default attempt limit per job |
 | `MAX_ALLOWED_ATTEMPTS` | `20` | Upper bound accepted by API |
@@ -292,6 +293,20 @@ Stop and remove the stack (plus database volume) when done:
 ```bash
 docker compose down -v
 ```
+
+### Deploy on Render (Live Public URL)
+
+A [`render.yaml`](./render.yaml) Blueprint is included for one-click deployment with managed PostgreSQL, the REST API, the live `/dashboard` UI, and 2 concurrent OS worker processes:
+
+[![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/sumanth351/distributed-job-queue)
+
+Or manually in the Render Dashboard: **New → Blueprint → select `sumanth351/distributed-job-queue` → Apply**.
+
+- Once live, open `https://<your-service>.onrender.com/dashboard` (and `/health` for readiness).
+- Free tier runs API + `worker-1` + `worker-2` inside one Web Service via `scripts/run-cluster.mjs` (Render Background Workers require a paid plan).
+- `src/config.js` reads Render's injected `PORT` when `API_PORT` is unset; `DATABASE_SSL=true` enables TLS (`rejectUnauthorized: false`) for Render PostgreSQL.
+- `PostgresJobStore.init()` uses `pg_advisory_xact_lock` so concurrent API/worker startup against a fresh empty database never hits DDL race errors.
+- *Free tier caveats:* Render spins free Web Services down after 15 minutes of inactivity (~30–60s cold start), and free PostgreSQL databases expire after 30 days.
 
 ---
 

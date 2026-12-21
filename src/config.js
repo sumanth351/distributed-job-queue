@@ -51,13 +51,23 @@ export function loadConfig(env = process.env) {
     throw new Error(`Unsupported LOG_LEVEL="${logLevel}"`);
   }
 
+  const databaseSslRaw = (env.DATABASE_SSL || '').toLowerCase();
+  const databaseSsl = databaseSslRaw === 'true' || databaseSslRaw === '1' || databaseSslRaw === 'require';
+
+  const portEnv = env.API_PORT !== undefined && env.API_PORT !== '' ? env.API_PORT : env.PORT;
+  const apiPort =
+    portEnv === undefined || portEnv === ''
+      ? 3000
+      : parseIntEnv({ PORT_VALUE: portEnv }, 'PORT_VALUE', 3000, { min: 0, max: 65_535 });
+
   return {
     storageDriver,
     sqlitePath,
     sqliteBusyTimeoutMs: parseIntEnv(env, 'SQLITE_BUSY_TIMEOUT_MS', 5_000, { min: 100, max: 120_000 }),
     databaseUrl: env.DATABASE_URL || 'postgres://queue:queue@localhost:5432/jobqueue',
+    databaseSsl,
     apiHost: env.API_HOST || '127.0.0.1',
-    apiPort: parseIntEnv(env, 'API_PORT', 3000, { min: 0, max: 65_535 }),
+    apiPort,
     maxBodyBytes: parseIntEnv(env, 'MAX_BODY_BYTES', 1_048_576, { min: 1024, max: 10_485_760 }),
     defaultMaxAttempts: parseIntEnv(env, 'DEFAULT_MAX_ATTEMPTS', 3, { min: 1, max: 100 }),
     maxAllowedAttempts: parseIntEnv(env, 'MAX_ALLOWED_ATTEMPTS', 20, { min: 1, max: 100 }),

@@ -15,6 +15,7 @@ export function createJobStore(config) {
   if (config.storageDriver === 'postgres') {
     return new PostgresJobStore({
       connectionString: config.databaseUrl,
+      ssl: config.databaseSsl,
       defaultMaxAttempts: config.defaultMaxAttempts,
       backoffBaseMs: config.backoffBaseMs,
       backoffMaxMs: config.backoffMaxMs,

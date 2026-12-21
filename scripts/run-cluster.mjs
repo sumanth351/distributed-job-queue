@@ -30,6 +30,17 @@ function spawnProcess(name, scriptPath, extraEnv = {}) {
         signal
       })
     );
+    // If the API exits unexpectedly while running in a hosted container, fail fast so the platform restarts it.
+    if (!stopping && name === 'api') {
+      stopping = true;
+      for (const other of children) {
+        if (other !== child && other.exitCode === null) {
+          if (other.connected) other.send({ type: 'shutdown' });
+          else other.kill('SIGTERM');
+        }
+      }
+      setTimeout(() => process.exit(code || 1), 1500).unref?.();
+    }
   });
   children.push(child);
   return child;
@@ -48,6 +59,7 @@ console.log(
   })
 );
 
+let stopping = false;
 spawnProcess('api', path.join(ROOT, 'src/api/main.js'));
 
 for (let i = 1; i <= workerCount; i++) {
@@ -56,7 +68,6 @@ for (let i = 1; i <= workerCount; i++) {
   });
 }
 
-let stopping = false;
 function shutdown(signal) {
   if (stopping) return;
   stopping = true;

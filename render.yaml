@@ -1,0 +1,59 @@
+# Render Blueprint — deploys the REST API, live /dashboard UI, 2 concurrent worker processes,
+# and a managed PostgreSQL 16 database on Render's Free tier.
+#
+# Note on workers: Render Free tier does not include separate Background Worker services, so this
+# Blueprint runs `node scripts/run-cluster.mjs` (API + worker-1 + worker-2 OS processes sharing
+# PostgreSQL) inside a single Web Service. On a paid plan, you can split API and workers into
+# separate services (API: `node src/api/main.js`, Worker: `node src/worker/main.js`).
+
+services:
+  - type: web
+    name: distributed-job-queue
+    runtime: docker
+    plan: free
+    region: oregon
+    branch: main
+    dockerCommand: node scripts/run-cluster.mjs
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: STORAGE_DRIVER
+        value: postgres
+      - key: DATABASE_URL
+        fromDatabase:
+          name: distributed-job-queue-db
+          property: connectionString
+      - key: DATABASE_SSL
+        value: "true"
+      - key: API_HOST
+        value: 0.0.0.0
+      - key: WORKER_COUNT
+        value: "2"
+      - key: WORKER_CONCURRENCY
+        value: "2"
+      - key: WORKER_POLL_INTERVAL_MS
+        value: "200"
+      - key: DEFAULT_MAX_ATTEMPTS
+        value: "3"
+      - key: BACKOFF_BASE_MS
+        value: "500"
+      - key: BACKOFF_MAX_MS
+        value: "30000"
+      - key: LEASE_DURATION_MS
+        value: "10000"
+      - key: HEARTBEAT_INTERVAL_MS
+        value: "3000"
+      - key: WORKER_STALE_MS
+        value: "15000"
+      - key: SHUTDOWN_TIMEOUT_MS
+        value: "5000"
+      - key: LOG_LEVEL
+        value: info
+
+databases:
+  - name: distributed-job-queue-db
+    databaseName: jobqueue
+    user: queue
+    plan: free
+    region: oregon
