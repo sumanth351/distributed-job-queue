@@ -1,0 +1,63 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  sqlite:
+    name: Build & SQLite Tests (Node ${{ matrix.node }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ['22', '24']
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+
+      - name: Syntax check / build
+        run: npm run build
+
+      - name: Run SQLite & API & multi-process tests
+        run: npm test
+
+  postgres:
+    name: PostgreSQL 16 Integration Tests
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: queue
+          POSTGRES_PASSWORD: queue_dev_password
+          POSTGRES_DB: jobqueue
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U queue -d jobqueue"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install optional PostgreSQL driver
+        run: npm install --no-save pg --no-audit --no-fund
+
+      - name: Run PostgreSQL integration tests
+        env:
+          DATABASE_URL: postgres://queue:queue_dev_password@127.0.0.1:5432/jobqueue
+        run: npm run test:postgres

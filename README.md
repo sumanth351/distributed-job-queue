@@ -1,5 +1,8 @@
 # Distributed Job Queue & Worker System
 
+[![CI](https://github.com/sumanth351/distributed-job-queue/actions/workflows/ci.yml/badge.svg)](https://github.com/sumanth351/distributed-job-queue/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](./LICENSE)
+
 A complete, runnable **distributed job queue and worker pool** built with Node.js (zero external runtime dependencies for the default SQLite mode), featuring:
 
 - REST API for asynchronous job submission, status/result retrieval, filtering/pagination, DLQ inspection/retry, health checks, and metrics.
@@ -386,3 +389,7 @@ distributed-job-queue/
 
 - Both storage backends are now verified live: **SQLite** (`19 / 19` tests + `demo:load` + `demo:kill` on host) and **PostgreSQL 16** (`7 / 7` tests + `demo:load` + real worker-container `SIGKILL` recovery via Docker Compose).
 - On the host machine, `pg` is intentionally listed in `optionalDependencies` and installed inside the Docker image so local SQLite mode remains zero-install.
+
+## License
+
+This project is licensed under the [MIT License](./LICENSE).
