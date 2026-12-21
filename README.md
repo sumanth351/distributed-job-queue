@@ -1,7 +1,10 @@
 # Distributed Job Queue & Worker System
 
 [![CI](https://github.com/sumanth351/distributed-job-queue/actions/workflows/ci.yml/badge.svg)](https://github.com/sumanth351/distributed-job-queue/actions/workflows/ci.yml)
+[![Live Demo](https://img.shields.io/badge/Live%20Demo-Render-10b981.svg)](https://distributed-job-queue-gqbt.onrender.com/dashboard)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](./LICENSE)
+
+**Live Demo:** https://distributed-job-queue-gqbt.onrender.com/dashboard *(Health: [`/health`](https://distributed-job-queue-gqbt.onrender.com/health) · Metrics: [`/v1/metrics`](https://distributed-job-queue-gqbt.onrender.com/v1/metrics?windowSeconds=60) · Free tier may take ~30–60s to wake on first load.)*
 
 A complete, runnable **distributed job queue and worker pool** built with Node.js (zero external runtime dependencies for the default SQLite mode), featuring:
 
